@@ -1,7 +1,7 @@
 # Dots and Boxes in C: Final Report (Sprints 1, 2 and 3)
 
 **Course:** CMPS 241, Systems Programming. **Group:** Faqih Group.
-**Team members:** _(add names and IDs)_
+**Team members:** Mohammed Alhaiqi, Hasan Balfaqih
 
 ## 1. Introduction
 
