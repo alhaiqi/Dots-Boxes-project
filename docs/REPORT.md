@@ -219,26 +219,7 @@ gain comes from.
   of the endgame search was too slow (3 s per game), and we fixed it with local lookup tables
   and by reusing the memo between turns.
 
-### Screenshots
-
-**Two-player game (Sprint 1):** player B draws the 4th side of box (0,0), gets the box and plays again.
-
-![Two-player game](screenshots/game.png)
-
-**GDB:** a breakpoint on `board_play`, printing the board, then a conditional breakpoint
-(`break game.c:116 if completed > 0`) that stops exactly when a move completes a box. The
-score is `{1, 0}` and box 0 belongs to A, as expected.
-
-![GDB session](screenshots/gdb.png)
-
-**Valgrind (Memcheck):** a full game against the bot. The bot's 4 MB endgame memo is the
-only heap memory, and it is freed: 0 leaks, 0 errors.
-
-![Valgrind](screenshots/valgrind.png)
-
-**Helgrind:** a full network game with both players under Helgrind: 0 thread errors.
-
-![Helgrind](screenshots/helgrind.png)
+Screenshots of all of this are in section 12.
 
 ## 9. Running on Alpine Linux
 
@@ -270,3 +251,127 @@ Both team members know every part of the project and can explain all of it in th
 |--------|-----------|
 | Mohammed Alhaiqi | Sprint 1: board representation and O(1) box check, safe input, two-player game loop and menu, Makefile, board tests and scripted game, Alpine boot-to-game setup (`setup.sh`), complexity analysis and GDB/Valgrind guide, final report and slides |
 | Hasan Balfaqih | Sprint 2: hard bot (heuristic phase and exact endgame search) and bot tests; Sprint 3: network game (host/join, protocol), receiver thread with mutex and condition variable, network test, Sprint 2/3 documentation |
+
+## 12. Screenshots
+
+Sections 12.1 to 12.5 are screenshots taken on our Alpine Linux VM in VirtualBox. Section 12.6
+was captured on our Linux build machine (Ubuntu 24.04), because we have no VM capture of those
+two runs.
+
+### 12.1 Setting up the Alpine VM
+
+Booting the Alpine 3.24 ISO in VirtualBox:
+
+![Alpine live boot](screenshots/vm_00a_alpine_live_boot.png)
+
+`setup-alpine`: timezone, NTP client and choosing the fastest APK mirror:
+
+![setup-alpine](screenshots/vm_00b_setup_alpine.png)
+
+After installation: `eth0` is up (10.0.2.15), the community repository is enabled in
+`/etc/apk/repositories`, `apk update` works and `git` is installed:
+
+![Network and repositories](screenshots/vm_01_network_and_repos.png)
+
+Installing the compiler and `make` with `apk add git build-base`:
+
+![apk add build-base](screenshots/vm_02_apk_build_base.png)
+
+Cloning our repository on the VM:
+
+![git clone](screenshots/vm_03_git_clone.png)
+
+`setup.sh` on the VM: the game builds with `-Wall -Wextra -Wpedantic` and no warnings, the board
+tests pass, the binary is installed in `/usr/local/bin`, and `tty1` now runs the game:
+
+![setup.sh](screenshots/vm_04_setup_script.png)
+
+After `reboot`, the VM opens straight into the game menu with no username or password
+(the Sprint 1 version of the menu):
+
+![VM boots into the game](screenshots/vm_05_boots_into_game.png)
+
+### 12.2 Sprint 1: two-player game on the VM
+
+Invalid input (a single number, a symbol) is rejected and the same player is asked again:
+
+![Invalid input](screenshots/s1_01_invalid_input.png)
+
+A valid move (`0 0 0 1`): the line is drawn, the scores are printed and the turn passes to B:
+
+![Valid move](screenshots/s1_02_valid_move.png)
+
+Player B completes a box and plays again. A line that is already drawn (`0 0 0 1`) and two
+dots that are not neighbours (`0 0 2 2`) are both rejected:
+
+![Extra turn and invalid moves](screenshots/s1_03_extra_turn_invalid_moves.png)
+
+A full scripted game (`tests/full_game.txt`): every box is claimed and the result is declared,
+here a 10 to 10 draw:
+
+![Game over](screenshots/s1_04_game_over.png)
+
+### 12.3 Sprint 1: Valgrind and GDB on the VM
+
+`make valgrind` (Valgrind 3.25.1): the board tests and the full scripted game both report
+`All heap blocks were freed -- no leaks are possible` and `ERROR SUMMARY: 0 errors`:
+
+![Valgrind on the VM](screenshots/s1_05_valgrind.png)
+
+GDB, breakpoint on `board_play`: before the move `b->lines` is `0x0`, after `next` it is `0x1`,
+so bit 0 (line 0) has been set:
+
+![GDB breakpoint](screenshots/s1_06_gdb_breakpoint.png)
+
+`bt` shows the call stack `main` → `game_play_two_players` → `board_play`:
+
+![GDB backtrace](screenshots/s1_07_gdb_backtrace.png)
+
+A conditional breakpoint, `break game.c:59 if completed > 0` (line 59 in the Sprint 1 version of
+`game.c`), lets the game run normally:
+
+![Conditional breakpoint set](screenshots/s1_08_gdb_conditional_set.png)
+
+It stops only when a move completes a box: `completed = 1`, `board.score = {0, 1}` and
+`board.owner[0] = 'B'`:
+
+![Conditional breakpoint hit](screenshots/s1_09_gdb_conditional_hit.png)
+
+### 12.4 Sprints 2 and 3: final version on the VM
+
+The final menu on the Alpine VM, with the bot and the network game:
+
+![Final menu](screenshots/final_01_menu_on_vm.png)
+
+Network game, host side. The host chooses option 3, then Host. An IP address typed at the port
+prompt by mistake is rejected, and the default port 5555 is used. Player B connects from another
+machine, and the host plays A:
+
+![Network game: host connected](screenshots/s3_01_network_host_connected.png)
+
+Moves arrive over the network (`Player B plays: 1 0 2 0`). Player A completes a box with
+`1 1 2 1`, plays again, then waits for Player B's move:
+
+![Network game: moves](screenshots/s3_02_network_moves.png)
+
+### 12.5 Version control
+
+Sprint 1 commit history on GitHub:
+
+![Commit history](screenshots/git_01_commit_history.png)
+
+Sprint 2 and 3 work done on a separate branch (`sprint2-bounus`) and merged with a pull request:
+
+![Sprint 2 branch](screenshots/git_02_sprint2_branch.png)
+
+### 12.6 Build machine: bot game under Valgrind, network game under Helgrind
+
+A full game against the bot under Valgrind. The bot's endgame memo (about 4 MB) is freed:
+0 leaks, 0 errors.
+
+![Valgrind bot game](screenshots/build_valgrind_bot_game.png)
+
+`make helgrind`: a full network game with both players under Helgrind, 0 thread errors:
+
+![Helgrind](screenshots/build_helgrind_network_game.png)
+
