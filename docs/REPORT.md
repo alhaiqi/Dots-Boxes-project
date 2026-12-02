@@ -171,7 +171,6 @@ E = 49 lines, B = 20 boxes, f = number of free lines. (Full details: `docs/COMPL
 | Bot phase 1: capture or safe line | O(E) | O(E) |
 | Bot phase 1: smallest sacrifice | O(E² · B) ≈ 48 000 steps | O(E) |
 | **Bot phase 2: exact search** | **O(f · 2^f)** | **O(2^f) bytes** |
-
 | Send / receive / check a network move | O(1) each, 49 messages per game | O(1) (64-entry queue) |
 
 With f ≤ 22: at most 2^22 ≈ 4.2 million positions, about 92 million line checks and 4 MB.
@@ -220,7 +219,26 @@ gain comes from.
   of the endgame search was too slow (3 s per game), and we fixed it with local lookup tables
   and by reusing the memo between turns.
 
-_(Add your team's GDB and Valgrind screenshots here.)_
+### Screenshots
+
+**Two-player game (Sprint 1):** player B draws the 4th side of box (0,0), gets the box and plays again.
+
+![Two-player game](screenshots/game.png)
+
+**GDB:** a breakpoint on `board_play`, printing the board, then a conditional breakpoint
+(`break game.c:116 if completed > 0`) that stops exactly when a move completes a box. The
+score is `{1, 0}` and box 0 belongs to A, as expected.
+
+![GDB session](screenshots/gdb.png)
+
+**Valgrind (Memcheck):** a full game against the bot. The bot's 4 MB endgame memo is the
+only heap memory, and it is freed: 0 leaks, 0 errors.
+
+![Valgrind](screenshots/valgrind.png)
+
+**Helgrind:** a full network game with both players under Helgrind: 0 thread errors.
+
+![Helgrind](screenshots/helgrind.png)
 
 ## 9. Running on Alpine Linux
 
@@ -246,4 +264,9 @@ exact search earlier with alpha-beta pruning.
 
 ## 11. Team contributions
 
-_(Who did what: for example board and input, bot, networking and threads, testing and debugging, VM setup, report and slides.)_
+Both team members know every part of the project and can explain all of it in the demo.
+
+| Member | Main work |
+|--------|-----------|
+| Mohammed Alhaiqi | Sprint 1: board representation and O(1) box check, safe input, two-player game loop and menu, Makefile, board tests and scripted game, Alpine boot-to-game setup (`setup.sh`), complexity analysis and GDB/Valgrind guide, final report and slides |
+| Hasan Balfaqih | Sprint 2: hard bot (heuristic phase and exact endgame search) and bot tests; Sprint 3: network game (host/join, protocol), receiver thread with mutex and condition variable, network test, Sprint 2/3 documentation |

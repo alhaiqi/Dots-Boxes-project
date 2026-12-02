@@ -74,8 +74,8 @@ run two copies in two terminals and join `127.0.0.1`.
 3. Get the project and run the setup script:
    ```sh
    apk add git
-   git clone https://github.com/USERNAME/DotsAndBoxes.git   # your team's repository
-   cd DotsAndBoxes
+   git clone https://github.com/alhaiqi/Dots-Boxes-project.git
+   cd Dots-Boxes-project
    sh setup.sh
    reboot
    ```
