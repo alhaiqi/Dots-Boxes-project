@@ -55,6 +55,17 @@ Helgrind is a Valgrind tool that reports data races (two threads using the same 
 without a lock), wrong lock usage and lock-order problems. It runs a full network game
 with both players under Helgrind. Expected: `ERROR SUMMARY: 0 errors` for both.
 
+**On Alpine Linux, use `make drd` instead.** On our Alpine VM, Helgrind stopped with an
+internal assertion (`hg_main.c:5411 ... Assertion 'found' failed`) when the program called
+`pthread_join`. That is a failure inside the tool, not a report about the program. DRD is
+Valgrind's other thread checker. `make drd` runs the same network game under it, and on the VM
+it reports `ERROR SUMMARY: 0 errors` for both players. `make helgrind` works on our Ubuntu
+build machine.
+
+```sh
+make drd
+```
+
 What it protects: the receiver thread writes the move queue and the `closed` flag, and the
 main thread reads them. Every access is between `pthread_mutex_lock` and
 `pthread_mutex_unlock` on `g->lock`. The main thread waits with

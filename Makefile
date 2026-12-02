@@ -6,6 +6,7 @@
 #   make valgrind   run the tests and scripted games under Valgrind
 #   make netgame    play a full scripted network game between two processes (127.0.0.1)
 #   make helgrind   the same network game under Helgrind (checks the thread locking)
+#   make drd        the same network game under DRD (use this on Alpine, where Helgrind aborts)
 #   make clean      remove build files
 
 CC      ?= gcc
@@ -61,9 +62,12 @@ netgame: $(TARGET)
 helgrind: $(TARGET)
 	TOOL="valgrind --tool=helgrind --error-exitcode=1" sh tests/net_game.sh
 
+drd: $(TARGET)
+	TOOL="valgrind --tool=drd --error-exitcode=1" PORT=5599 sh tests/net_game.sh
+
 clean:
 	rm -rf $(BUILD) $(TARGET) $(TESTS)
 
 -include $(OBJS:.o=.d) $(BUILD)/test_board.d $(BUILD)/test_bot.d
 
-.PHONY: all run test valgrind netgame helgrind clean
+.PHONY: all run test valgrind netgame helgrind drd clean

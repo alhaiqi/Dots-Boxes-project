@@ -153,10 +153,19 @@ This means the main thread uses no CPU while waiting (no busy loop), and no move
 or read half-written. At the end of the game `shutdown()` makes the receiver's `recv()`
 return, the main thread joins the thread with `pthread_join`, and all memory is freed.
 
-We checked the locking with **Helgrind**: 0 errors. As an experiment we removed the lock
-around the queue in the receiver thread. Helgrind then reported over 100 errors, including
-"Possible data race during write of size 4" on the queue counter, so the lock really is
-needed.
+We checked the locking with two Valgrind thread checkers:
+
+- **DRD**, on the Alpine VM: a full network game with both players, 0 errors on each side.
+- **Helgrind**, on our Linux build machine (Ubuntu 24.04): the same network game, 0 errors on
+  each side. On the Alpine VM, Helgrind itself stopped with an internal assertion
+  (`hg_main.c:5411 ... Assertion 'found' failed`) when our program called `pthread_join` in
+  `net_close`. This is a failure inside the tool, not an error report about our program, so on
+  the VM we used DRD instead.
+
+As an experiment we removed the lock around the queue in the receiver thread. Helgrind then
+reported over 100 errors on each side (108 and 137), including "Possible data race during
+write of size 4" at `net.c:93`, the line that increments the queue counter. So the lock really
+is needed.
 
 ## 6. Complexity analysis
 
@@ -206,15 +215,19 @@ gain comes from.
 
 ## 8. Debugging with GDB and Valgrind
 
-- **Valgrind:** `make valgrind` runs both test programs, a scripted two-player game
-  (with invalid inputs), a full game against the bot and a full network game. Each one reports
+- **Valgrind:** `make valgrind` (run on the Alpine VM) runs both test programs, a scripted
+  two-player game (with invalid inputs), a full game against the bot and a full network game.
+  Each one reports
   `All heap blocks were freed -- no leaks are possible` and `ERROR SUMMARY: 0 errors`.
   The only heap memory is the bot's memo, freed with `atexit(bot_free)`.
-- **Helgrind:** `make helgrind` runs the network game with both players under Helgrind:
-  0 errors (see section 5.2).
-- **GDB:** we used breakpoints on `board_play`, `input_move`, `bot_choose_move` and
-  `exact_move`, printed the board (`print/x b->lines`, `print *b`), and watched the scores
-  with `watch board.score[0]`. The session is described in `docs/DEBUGGING.md`.
+- **Thread checking:** DRD on the Alpine VM and Helgrind on the build machine both report
+  0 errors for a full network game (see section 5.2).
+- **GDB:** we used a breakpoint on `board_play` and printed the drawn lines
+  (`print/x b->lines`) before and after a move, a conditional breakpoint that stops only when
+  a move completes a box (`break ... if completed > 0`), a breakpoint on `bot_choose_move` with
+  `bt` to see the call path of a bot move, and a breakpoint on the network receiver thread
+  (`receiver_main`) with `info threads` to see both threads. More GDB commands are in
+  `docs/DEBUGGING.md`.
 - Bugs we found and fixed are listed in `docs/DEBUGGING.md`. For example, the first version
   of the endgame search was too slow (3 s per game), and we fixed it with local lookup tables
   and by reusing the memo between turns.
@@ -254,9 +267,9 @@ Both team members know every part of the project and can explain all of it in th
 
 ## 12. Screenshots
 
-Sections 12.1 to 12.5 are screenshots taken on our Alpine Linux VM in VirtualBox. Section 12.6
-was captured on our Linux build machine (Ubuntu 24.04), because we have no VM capture of those
-two runs.
+Sections 12.1 to 12.6 are screenshots taken on our Alpine Linux VM in VirtualBox. Section 12.7
+was captured on our Linux build machine (Ubuntu 24.04): Helgrind does not run on the VM (see
+section 5.2).
 
 ### 12.1 Setting up the Alpine VM
 
@@ -364,14 +377,53 @@ Sprint 2 and 3 work done on a separate branch (`sprint2-bounus`) and merged with
 
 ![Sprint 2 branch](screenshots/git_02_sprint2_branch.png)
 
-### 12.6 Build machine: bot game under Valgrind, network game under Helgrind
+### 12.6 Sprints 2 and 3: Valgrind, DRD and GDB on the VM
 
-A full game against the bot under Valgrind. The bot's endgame memo (about 4 MB) is freed:
-0 leaks, 0 errors.
+The final version's menu on the VM console:
 
-![Valgrind bot game](screenshots/build_valgrind_bot_game.png)
+![Final menu on the VM console](screenshots/final_02_menu_vm_console.png)
 
-`make helgrind`: a full network game with both players under Helgrind, 0 thread errors:
+`make valgrind` on the VM, part 1: the board tests report 0 errors and no leaks, and the bot
+tests start:
+
+![make valgrind, part 1](screenshots/s23_01_valgrind_part1.png)
+
+`make valgrind`, part 2: the bot tests pass; the scripted two-player game, the full game
+against the bot (one 4,194,304-byte allocation, the bot's memo, freed) and both sides of the
+network game all report `ERROR SUMMARY: 0 errors`:
+
+![make valgrind, part 2](screenshots/s23_02_valgrind_part2.png)
+
+Helgrind on the VM stops with an internal assertion inside Helgrind (`hg_main.c:5411`) when the
+program calls `pthread_join` in `net_close` (`net.c:247`). It is a failure of the tool, not a
+report about our program:
+
+![Helgrind assertion on Alpine](screenshots/s23_03_helgrind_crash_on_alpine.png)
+
+DRD, Valgrind's other thread checker, runs the full network game on the VM: 0 errors on both
+sides, and both players see the same result:
+
+![DRD 0 errors](screenshots/s23_04_drd_0_errors.png)
+
+GDB on a game against the bot: the breakpoint on `bot_choose_move` (`bot.c:294`) is hit right
+after the human's first move, and `bt` shows `main` → `game_play_vs_bot` → `play` →
+`bot_choose_move`:
+
+![GDB bot_choose_move](screenshots/s23_05_gdb_bot_choose_move.png)
+
+GDB on the network game (joining a host on 127.0.0.1:5555): after connecting, a second thread
+starts and hits the breakpoint in `receiver_main` (`net.c:82`). `info threads` shows the main
+thread and the receiver thread:
+
+![GDB receiver thread](screenshots/s23_06_gdb_receiver_thread.png)
+
+### 12.7 Build machine: Helgrind with and without the lock
+
+`make helgrind`: a full network game with both players under Helgrind, 0 errors:
 
 ![Helgrind](screenshots/build_helgrind_network_game.png)
 
+The experiment from section 5.2: with the lock removed in `receiver_main`, Helgrind reports
+over 100 errors on each side, including a data race on the queue counter at `net.c:93`:
+
+![Helgrind without the lock](screenshots/build_helgrind_without_lock.png)

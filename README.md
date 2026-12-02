@@ -19,6 +19,7 @@ make test       # runs the automated board and bot tests
 make valgrind   # memory check (see docs/DEBUGGING.md)
 make netgame    # full scripted network game between two processes on 127.0.0.1
 make helgrind   # the same network game under Helgrind (checks the locking)
+make drd        # the same check with DRD (use this on Alpine: Helgrind aborts there)
 make clean
 ```
 
